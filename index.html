@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Recetario</title>
+  <meta name="theme-color" content="#b5532f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Recetario">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="barra">
+    <a href="#/" class="marca">Recetario</a>
+    <a href="#/ajustes" class="icono-ajustes" aria-label="Ajustes">⚙︎</a>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <div id="aviso" class="aviso" role="status" hidden></div>
+  <div id="dialogo" class="dialogo-fondo" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
