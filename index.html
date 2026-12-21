@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Recetario</title>
-  <meta name="theme-color" content="#b5532f">
+  <meta name="theme-color" content="#fbf6ee">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Recetario">
@@ -12,12 +12,25 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <header class="barra">
-    <a href="#/" class="marca">Recetario</a>
-    <a href="#/ajustes" class="icono-ajustes" aria-label="Ajustes">⚙︎</a>
+    <div class="barra-interior">
+      <a href="#/" class="marca">
+        <img src="icons/icon-192.png" alt="" width="36" height="36">
+        <span>Recetario</span>
+      </a>
+      <nav class="barra-acciones">
+        <a href="#/nueva" class="barra-nueva">📷 Nueva receta</a>
+        <a href="#/ajustes" class="icono-ajustes" aria-label="Ajustes" title="Ajustes">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+        </a>
+      </nav>
+    </div>
   </header>
   <main id="app" aria-live="polite"></main>
   <div id="aviso" class="aviso" role="status" hidden></div>
