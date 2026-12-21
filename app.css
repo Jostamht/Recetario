@@ -399,3 +399,25 @@ body[data-pantalla="lista"] .barra-nueva { display: none; }
 @media (max-width: 420px) {
   .boton-filtros { padding: 0 14px; }
 }
+
+/* instalar la app */
+.barra-instalar {
+  min-height: 40px; padding: 6px 14px; border: 2px solid var(--acento-claro); border-radius: 999px;
+  background: var(--papel); color: var(--acento-oscuro); font: inherit; font-size: .92rem; font-weight: 800; cursor: pointer;
+}
+.barra-instalar[hidden] { display: none; }
+.barra-instalar:hover { border-color: var(--acento); }
+.banner-instalar {
+  display: flex; align-items: center; gap: 12px; margin: 16px 0 0; padding: 12px 12px 12px 16px;
+  background: linear-gradient(120deg, #fff4ea, #fde7d6); border: 1px solid #f3d2bb; border-radius: 20px; box-shadow: var(--sombra);
+}
+.banner-icono { font-size: 1.9rem; }
+.banner-texto { flex: 1; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.banner-texto span { color: var(--suave); font-size: .9rem; }
+.banner-instalar .boton { flex: 0 0 auto; }
+.banner-cerrar { flex: 0 0 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .7); color: var(--suave); cursor: pointer; }
+.dialogo-instalar h2 { margin-top: 0; }
+.pasos-instalar { padding-left: 1.3em; }
+.pasos-instalar li { margin-bottom: 12px; }
+.pasos-instalar li::marker { color: var(--acento); font-weight: 800; }
+.icono-paso { display: inline-grid; place-items: center; vertical-align: middle; width: 32px; height: 32px; border-radius: 8px; background: var(--fondo-2); color: #1a73e8; font-weight: 800; }

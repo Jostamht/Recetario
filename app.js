@@ -565,6 +565,8 @@ function render() {
   else if (p0 === 'receta') { html = pantallaReceta(p1); pantalla = 'receta'; }
   else { html = pantallaLista(); pantalla = 'lista'; }
   document.body.dataset.pantalla = pantalla;
+  const botonInstalar = $('#boton-instalar');
+  if (botonInstalar) botonInstalar.hidden = !puedeInstalar() || (pantalla === 'lista' && !localStorage.getItem(BANNER_KEY));
   document.body.classList.toggle('panel-abierto', pantalla === 'lista' && estado.panelFiltros);
   app.innerHTML = html;
   cargarFotos();
@@ -701,9 +703,10 @@ function pantallaLista() {
       <a class="boton principal boton-nueva" href="#/nueva"><span aria-hidden="true">📷</span> Nueva receta</a>
     </section>`;
 
-  if (!estado.cargado && estado.cargando) return `${portada}<p class="cargando">Cargando recetas…</p>`;
+  const banner = bannerInstalar();
+  if (!estado.cargado && estado.cargando) return `${portada}${banner}<p class="cargando">Cargando recetas…</p>`;
   if (!total && !estado.bandeja.length) {
-    return `${portada}
+    return `${portada}${banner}
       ${estado.error ? `<p class="error">${esc(estado.error)} <button class="enlace" data-accion="recargar">Reintentar</button></p>` : ''}
       <section class="vacio">
         <div class="dibujo" aria-hidden="true">📸</div>
@@ -734,7 +737,7 @@ function pantallaLista() {
   }
 
   const opcion = (v, t) => `<option value="${v}" ${estado.orden === v ? 'selected' : ''}>${t}</option>`;
-  return `${portada}
+  return `${portada}${banner}
     <div class="disposicion">
       <aside class="filtros ${estado.panelFiltros ? 'abierto' : ''}" aria-label="Filtros">${panelFiltros(visibles.length)}</aside>
       <div class="fondo-panel" data-accion="cerrar-filtros"></div>
@@ -956,10 +959,91 @@ function pantallaAjustes() {
       ${getConfig() ? `
         <button class="boton secundario" data-accion="copiar-enlace">Copiar enlace de configuración</button>
         <p class="ayuda">Abre ese enlace en otro teléfono para configurarlo igual. Contiene la clave: mándalo solo a quien debe tenerla.</p>` : ''}
-      <h2>Agregar a la pantalla de inicio</h2>
-      <p class="ayuda"><b>iPhone:</b> en Safari, toca el botón Compartir y luego “Agregar a inicio”.<br>
-         <b>Android:</b> en Chrome, toca el menú ⋮ y luego “Agregar a la pantalla principal”.</p>
+      <h2>Instalar la app</h2>
+      ${estaInstalada() ? '<p class="ayuda">✅ Ya estás usando la app instalada.</p>' : `
+        <p class="ayuda">Pon el Recetario en la pantalla de inicio para abrirlo como cualquier app.</p>
+        <button class="boton principal" data-accion="instalar">📲 Instalar app</button>`}
     </div>`;
+}
+
+// ---------------------------------------------------------------- instalar la app
+
+let promptInstalar = null; // evento beforeinstallprompt (Chrome / Android)
+
+const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const esAndroid = () => /android/i.test(navigator.userAgent);
+const estaInstalada = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+/** Se puede ofrecer instalar: hay aviso del navegador, o es un teléfono donde explicamos los pasos. */
+const puedeInstalar = () => !estaInstalada() && Boolean(promptInstalar || esIOS() || esAndroid());
+const BANNER_KEY = 'recetario.sinBannerInstalar';
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  promptInstalar = e;
+  render();
+});
+
+window.addEventListener('appinstalled', () => {
+  promptInstalar = null;
+  aviso('¡Listo! El Recetario ya está en tu pantalla de inicio.', 5000);
+  render();
+});
+
+function bannerInstalar() {
+  if (!puedeInstalar() || localStorage.getItem(BANNER_KEY)) return '';
+  return `
+    <div class="banner-instalar">
+      <span class="banner-icono" aria-hidden="true">📲</span>
+      <div class="banner-texto">
+        <b>Instala el Recetario</b>
+        <span>Ábrelo desde tu pantalla de inicio, como cualquier app.</span>
+      </div>
+      <button class="boton principal chico" data-accion="instalar">Instalar</button>
+      <button class="banner-cerrar" data-accion="ocultar-banner" aria-label="No mostrar más">✕</button>
+    </div>`;
+}
+
+const ICONO_COMPARTIR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+
+function pasosInstalar() {
+  if (esIOS()) {
+    const enSafari = /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
+    return `
+      <h2>Instalar en iPhone</h2>
+      ${enSafari ? '' : '<p class="ayuda"><b>Primero abre esta página en Safari</b> (el navegador con la brújula azul). Desde otros navegadores no se puede.</p>'}
+      <ol class="pasos-instalar">
+        <li>Toca el botón <b>Compartir</b> <span class="icono-paso">${ICONO_COMPARTIR}</span> abajo en la pantalla (en iPad, arriba).</li>
+        <li>Desliza hacia abajo y toca <b>“Agregar a inicio”</b> <span class="icono-paso">＋</span>.</li>
+        <li>Toca <b>“Agregar”</b> arriba a la derecha.</li>
+      </ol>
+      <p class="ayuda">Aparecerá el ícono del Recetario en tu pantalla de inicio.</p>`;
+  }
+  return `
+    <h2>Instalar en Android</h2>
+    <ol class="pasos-instalar">
+      <li>En Chrome, toca el menú <b>⋮</b> arriba a la derecha.</li>
+      <li>Toca <b>“Instalar app”</b> o <b>“Agregar a la pantalla principal”</b>.</li>
+      <li>Toca <b>“Instalar”</b> para confirmar.</li>
+    </ol>
+    <p class="ayuda">Aparecerá el ícono del Recetario en tu pantalla de inicio.</p>`;
+}
+
+async function instalar() {
+  if (promptInstalar) {
+    const e = promptInstalar;
+    promptInstalar = null;
+    e.prompt();
+    try { await e.userChoice; } catch { /* nada */ }
+    render();
+    return;
+  }
+  const fondo = $('#dialogo');
+  fondo.innerHTML = `<div class="dialogo dialogo-instalar" role="dialog" aria-modal="true">${pasosInstalar()}
+    <button class="boton principal grande" data-r="cerrar">Entendido</button></div>`;
+  fondo.hidden = false;
+  fondo.onclick = (e) => {
+    if (e.target === fondo || e.target.closest('[data-r]')) { fondo.hidden = true; fondo.innerHTML = ''; }
+  };
 }
 
 // ---------------------------------------------------------------- acciones
@@ -1154,7 +1238,9 @@ document.addEventListener('click', (e) => {
   else if (accion === 'marcar-ingrediente') {
     const marcado = el.getAttribute('aria-pressed') !== 'true';
     el.setAttribute('aria-pressed', String(marcado));
-  } else if (accion === 'recargar') cargarRecetas();
+  } else if (accion === 'instalar') instalar();
+  else if (accion === 'ocultar-banner') { localStorage.setItem(BANNER_KEY, '1'); renderManteniendoScroll(); }
+  else if (accion === 'recargar') cargarRecetas();
   else if (accion === 'quitar-foto') {
     const [f] = estado.nueva.fotos.splice(Number(el.dataset.i), 1);
     if (f) URL.revokeObjectURL(f.url);
