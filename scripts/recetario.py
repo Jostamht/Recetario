@@ -13,6 +13,10 @@ Uso:
       Guarda el texto de una receta (título, ingredientes, pasos, ...) y la
       marca como "lista". ARCHIVO.json tiene solo los campos a cambiar.
 
+  python3 scripts/recetario.py incompletas
+      Lista las recetas ya pasadas a texto a las que les falta clasificación
+      (tipo, tiempo, dificultad, ingredientes principales) para completarlas.
+
   python3 scripts/recetario.py ver ID
   python3 scripts/recetario.py listar
 
@@ -39,7 +43,21 @@ RAMA = os.environ.get("RECETARIO_RAMA", "")
 ARCHIVO_RECETAS = "recetas.json"
 
 # Campos que Claude puede escribir en una receta.
-CAMPOS = ("titulo", "porciones", "tiempo", "categoria", "ingredientes", "pasos", "notas", "idioma")
+CAMPOS = (
+    "titulo", "porciones", "tiempo", "tiempo_minutos", "categoria", "dificultad",
+    "ingredientes", "ingredientes_clave", "etiquetas", "pasos", "notas", "idioma", "adivinado",
+)
+
+# Tipos de platillo. Deben coincidir con CATEGORIAS en app.js.
+CATEGORIAS = (
+    "Desayunos", "Entradas y botanas", "Sopas y caldos", "Ensaladas", "Platos fuertes",
+    "Pastas y arroces", "Guarniciones", "Salsas y aderezos", "Panes y masas", "Postres",
+    "Galletas y dulces", "Bebidas", "Conservas", "Otros",
+)
+DIFICULTADES = ("fácil", "media", "difícil")
+# Lo que toda receta lista debería tener para que funcionen los filtros.
+CLASIFICACION = ("categoria", "tiempo_minutos", "dificultad", "ingredientes_clave")
+ADIVINABLES = ("categoria", "tiempo_minutos", "porciones", "dificultad", "ingredientes_clave", "etiquetas")
 
 
 class ErrorGitHub(Exception):
@@ -152,6 +170,22 @@ def validar(cambios):
             raise SystemExit('Cada ingrediente debe ser un objeto con "ingrediente" (y "cantidad", "grupo" opcionales).')
     if not all(isinstance(p, str) for p in cambios.get("pasos", [])):
         raise SystemExit('"pasos" debe ser una lista de textos.')
+    if "categoria" in cambios and cambios["categoria"] not in CATEGORIAS:
+        raise SystemExit(f'"categoria" debe ser una de: {", ".join(CATEGORIAS)}')
+    if "dificultad" in cambios and cambios["dificultad"] not in DIFICULTADES:
+        raise SystemExit(f'"dificultad" debe ser una de: {", ".join(DIFICULTADES)}')
+    if "tiempo_minutos" in cambios and not (isinstance(cambios["tiempo_minutos"], int) and cambios["tiempo_minutos"] > 0):
+        raise SystemExit('"tiempo_minutos" debe ser un número entero de minutos (ej. 45).')
+    for campo in ("ingredientes_clave", "etiquetas", "adivinado"):
+        valor = cambios.get(campo, [])
+        if not (isinstance(valor, list) and all(isinstance(x, str) and x.strip() for x in valor)):
+            raise SystemExit(f'"{campo}" debe ser una lista de textos.')
+    for campo in ("ingredientes_clave", "etiquetas"):
+        if campo in cambios:
+            cambios[campo] = [x.strip().lower() for x in cambios[campo]]
+    otros = set(cambios.get("adivinado", [])) - set(ADIVINABLES)
+    if otros:
+        raise SystemExit(f'"adivinado" solo puede incluir: {", ".join(ADIVINABLES)}')
 
 
 def cmd_guardar(args):
@@ -172,6 +206,18 @@ def cmd_guardar(args):
     titulo = cambios.get("titulo") or args.id
     r = cambiar_recetas(cambio, f"Receta pasada a texto: {titulo}")
     print(json.dumps(r, ensure_ascii=False, indent=2))
+
+
+def cmd_incompletas(_args):
+    datos, _ = leer_recetas()
+    salida = []
+    for r in datos["recetas"]:
+        if r.get("estado") != "lista":
+            continue
+        faltan = [c for c in CLASIFICACION if not r.get(c)]
+        if faltan:
+            salida.append({"id": r["id"], "titulo": r.get("titulo", ""), "faltan": faltan, "receta": r})
+    print(json.dumps({"incompletas": salida, "total": len(salida)}, ensure_ascii=False, indent=2))
 
 
 def cmd_ver(args):
@@ -203,6 +249,7 @@ def main():
     a.add_argument("id")
     a.set_defaults(fn=cmd_ver)
     sub.add_parser("listar").set_defaults(fn=cmd_listar)
+    sub.add_parser("incompletas").set_defaults(fn=cmd_incompletas)
     args = p.parse_args()
     try:
         args.fn(args)
