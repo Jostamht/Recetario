@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra rápido y sin internet.
 // Siempre intenta la red primero, así las actualizaciones llegan solas.
-const CACHE = 'recetario-app-v3';
+const CACHE = 'recetario-app-v4';
 const ARCHIVOS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
