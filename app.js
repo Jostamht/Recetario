@@ -526,12 +526,15 @@ function render() {
   else if (p0 === 'nueva') { html = pantallaNueva(); pantalla = 'nueva'; }
   else if (p0 === 'receta' && p2 === 'editar') { html = pantallaEditar(p1); pantalla = 'editar'; }
   else if (p0 === 'receta') { html = pantallaReceta(p1); pantalla = 'receta'; }
+  else if (p0 === 'capitulo') { html = pantallaCapitulo(p1); pantalla = 'capitulo'; }
   else { html = pantallaLista(); pantalla = 'lista'; }
   document.body.dataset.pantalla = pantalla;
   const botonInstalar = $('#boton-instalar');
   if (botonInstalar) botonInstalar.hidden = !puedeInstalar() || (pantalla === 'lista' && !localStorage.getItem(BANNER_KEY));
   app.innerHTML = html;
   cargarFotos();
+  // Mientras ve una receta, que la pantalla no se apague.
+  mantenerPantalla(pantalla === 'receta');
 }
 
 function pantallaBienvenida() {
@@ -543,41 +546,48 @@ function pantallaBienvenida() {
     </section>`;
 }
 
+const FLECHA = '<span class="flecha" aria-hidden="true">›</span>';
+
 function entradaIndice(r) {
-  const sub = (r.ingredientes_clave || []).join(', ');
+  const sub = [r.tiempo_minutos && textoMinutos(r.tiempo_minutos), (r.ingredientes_clave || []).join(', ')].filter(Boolean).join(' · ');
   return `
-    <a class="entrada" href="#/receta/${encodeURIComponent(r.id)}">
-      <span class="entrada-titulo">${esc(tituloDe(r))}</span>
-      <span class="entrada-puntos" aria-hidden="true"></span>
-      <span class="entrada-tiempo">${r.tiempo_minutos ? textoMinutos(r.tiempo_minutos) : ''}</span>
-      ${sub ? `<span class="entrada-sub">${esc(sub)}</span>` : ''}
+    <a class="fila" href="#/receta/${encodeURIComponent(r.id)}">
+      <span class="fila-texto">
+        <span class="fila-titulo">${esc(tituloDe(r))}</span>
+        ${sub ? `<span class="fila-sub">${esc(sub)}</span>` : ''}
+      </span>
+      ${FLECHA}
     </a>`;
 }
 
 function entradaPendiente(r) {
   const foto = r.fotos?.[0];
   return `
-    <a class="entrada entrada-pendiente" href="#/receta/${encodeURIComponent(r.id)}">
+    <a class="fila fila-pendiente" href="#/receta/${encodeURIComponent(r.id)}">
       <span class="miniatura">${foto ? `<img data-foto="${esc(foto)}" alt="">` : ''}</span>
-      <span class="entrada-titulo">${esc(r.titulo?.trim() || 'Sin nombre todavía')}</span>
-      <span class="entrada-sub">Fotografiada el ${esc(fechaBonita(r.creada))}</span>
+      <span class="fila-texto">
+        <span class="fila-titulo">${esc(r.titulo?.trim() || 'Sin nombre todavía')}</span>
+        <span class="fila-sub">Fotografiada el ${esc(fechaBonita(r.creada))}</span>
+      </span>
+      ${FLECHA}
     </a>`;
 }
 
 function entradaBandeja(item) {
   return `
-    <div class="entrada entrada-pendiente en-espera">
+    <div class="fila fila-pendiente en-espera">
       <span class="miniatura"></span>
-      <span class="entrada-titulo">${esc(item.titulo || 'Sin nombre todavía')}</span>
-      <span class="entrada-sub">${estado.subiendo ? 'Subiendo las fotos…' : 'Guardada en el teléfono. Se subirá cuando haya internet.'}</span>
+      <span class="fila-texto">
+        <span class="fila-titulo">${esc(item.titulo || 'Sin nombre todavía')}</span>
+        <span class="fila-sub">${estado.subiendo ? 'Subiendo las fotos…' : 'Guardada en el teléfono. Se subirá cuando haya internet.'}</span>
+      </span>
     </div>`;
 }
 
 function selectFiltro(nombre, etiqueta, todos, opciones) {
   const actual = estado.filtros[nombre];
   return `
-    <label class="filtro">
-      <span class="filtro-nombre">${etiqueta}</span>
+    <label class="campo filtro">${etiqueta}
       <select data-filtro="${nombre}">
         <option value="">${todos}</option>
         ${opciones.map(([v, t]) => `<option value="${esc(v)}" ${actual === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}
@@ -588,88 +598,117 @@ function selectFiltro(nombre, etiqueta, todos, opciones) {
 function filtros() {
   const rs = estado.recetas;
   const f = estado.filtros;
-  const n = (fn) => rs.filter(fn).length;
-  const caps = CATEGORIAS.map((c) => [c, `${c} (${n((r) => r.categoria === c)})`]).filter((_, i) => n((r) => r.categoria === CATEGORIAS[i]));
-  const tiempos = TIEMPOS.map((t) => [t.id, t.nombre]);
+  const caps = CATEGORIAS.filter((c) => rs.some((r) => r.categoria === c)).map((c) => [c, c]);
   const ings = conteo(rs.flatMap((r) => (r.ingredientes_clave || []).map((x) => String(x).toLowerCase().trim())))
     .sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([i]) => [i, mayuscula(i)]);
-  const difs = DIFICULTADES.map((d) => [d, mayuscula(d)]);
   const etqs = conteo(rs.flatMap((r) => r.etiquetas || [])).map(([e]) => [e, mayuscula(e)]);
-  const nPendientes = n((r) => r.estado !== 'lista');
+  const nPendientes = rs.filter((r) => r.estado !== 'lista').length;
   return `
+    ${selectFiltro('tiempo', '¿Cuánto tiempo tienes?', 'No importa', TIEMPOS.map((t) => [t.id, t.nombre]))}
+    ${selectFiltro('ingrediente', '¿Con qué ingrediente?', 'Cualquiera', ings)}
     ${selectFiltro('categoria', 'Capítulo', 'Todos', caps)}
-    ${selectFiltro('tiempo', 'Tiempo', 'Cualquiera', tiempos)}
-    ${selectFiltro('ingrediente', 'Ingrediente', 'Cualquiera', ings)}
-    ${selectFiltro('dificultad', 'Dificultad', 'Cualquiera', difs)}
+    ${selectFiltro('dificultad', 'Dificultad', 'Cualquiera', DIFICULTADES.map((d) => [d, mayuscula(d)]))}
     ${etqs.length ? selectFiltro('etiqueta', 'Ocasión', 'Cualquiera', etqs) : ''}
-    ${nPendientes ? `<label class="casilla"><input type="checkbox" data-filtro="soloPendientes" ${f.soloPendientes ? 'checked' : ''}> Solo las que faltan por pasar a texto</label>` : ''}
-    ${cuentaFiltros() ? '<button class="enlace" data-accion="limpiar-filtros">Quitar filtros</button>' : ''}`;
+    ${nPendientes ? `<label class="casilla"><input type="checkbox" data-filtro="soloPendientes" ${f.soloPendientes ? 'checked' : ''}> Solo las que faltan por pasar a texto</label>` : ''}`;
+}
+
+function buscador() {
+  const nf = cuentaFiltros();
+  return `
+    <label class="buscar">
+      <span class="buscar-etiqueta">Buscar una receta</span>
+      <input id="buscar" type="search" placeholder="Por nombre o ingrediente" value="${esc(estado.busqueda)}" autocomplete="off" enterkeyhint="search">
+    </label>
+    <button class="boton secundario opciones" data-accion="ver-filtros" aria-expanded="${estado.verFiltros}">
+      ${estado.verFiltros ? 'Cerrar opciones' : `Buscar por tiempo o ingrediente${nf ? ` (${nf} elegid${nf === 1 ? 'a' : 'as'})` : ''}`}
+    </button>
+    ${estado.verFiltros ? `<div class="filtros">${filtros()}</div>` : ''}`;
 }
 
 function pantallaLista() {
   const total = estado.recetas.length;
-  const visibles = estado.recetas.filter(coincide);
-  const pendientes = visibles.filter((r) => r.estado !== 'lista').sort((a, b) => String(b.creada || '').localeCompare(String(a.creada || '')));
-  const listas = visibles.filter((r) => r.estado === 'lista');
+  const nListas = estado.recetas.filter((r) => r.estado === 'lista').length;
   const nf = cuentaFiltros();
   const buscando = Boolean(estado.busqueda.trim()) || nf > 0;
-  const nListas = estado.recetas.filter((r) => r.estado === 'lista').length;
-  const nPend = total - nListas;
-  const resumen = total
-    ? `${nListas} receta${nListas === 1 ? '' : 's'}${nPend ? `, y ${nPend} por pasar a texto` : ''}`
-    : 'Todavía no hay recetas';
 
   const cabecera = `
     <header class="portada">
-      <h1>Índice</h1>
-      <p class="resumen">${resumen}</p>
+      <h1>Mis recetas</h1>
+      <p class="resumen">${total ? `${nListas} receta${nListas === 1 ? '' : 's'} guardada${nListas === 1 ? '' : 's'}` : 'Aquí irán las recetas de tu libro'}</p>
     </header>
-    <a class="boton principal nueva-receta" href="#/nueva">Fotografiar una receta</a>
+    <a class="boton principal grande" href="#/nueva">Fotografiar una receta nueva</a>
     ${bannerInstalar()}`;
 
   if (!estado.cargado && estado.cargando) return `<div class="hoja">${cabecera}<p class="cargando">Cargando recetas…</p></div>`;
   if (!total && !estado.bandeja.length) {
     return `<div class="hoja">${cabecera}
       ${estado.error ? `<p class="error">${esc(estado.error)} <button class="enlace" data-accion="recargar">Reintentar</button></p>` : ''}
-      <p class="vacio">Toca <b>Fotografiar una receta</b> y tómale una foto a una página de tu libro.
+      <p class="vacio">Toca <b>Fotografiar una receta nueva</b> y tómale una foto a una página de tu libro.
         Aparecerá aquí en cuanto la guardes.</p></div>`;
   }
 
-  // Índice agrupado por capítulo, como en un libro.
-  const capitulos = [...CATEGORIAS, ''].map((c) => ({
-    nombre: c || 'Sin capítulo',
-    recetas: listas.filter((r) => (CATEGORIAS.includes(r.categoria) ? r.categoria : '') === c).sort(porTitulo),
-  })).filter((c) => c.recetas.length);
+  let cuerpo = '';
+  if (buscando) {
+    const visibles = estado.recetas.filter(coincide);
+    const pendientes = visibles.filter((r) => r.estado !== 'lista');
+    const listas = visibles.filter((r) => r.estado === 'lista').sort(porTitulo);
+    cuerpo = `
+      <section class="seccion">
+        <h2>${visibles.length ? `Encontré ${visibles.length} receta${visibles.length === 1 ? '' : 's'}` : 'No encontré ninguna receta así'}</h2>
+        <div class="lista">${pendientes.map(entradaPendiente).join('')}${listas.map(entradaIndice).join('')}</div>
+        <button class="boton secundario grande" data-accion="limpiar-busqueda">Ver todas mis recetas</button>
+      </section>`;
+  } else {
+    const pendientes = estado.recetas.filter((r) => r.estado !== 'lista').sort((a, b) => String(b.creada || '').localeCompare(String(a.creada || '')));
+    if (estado.bandeja.length) {
+      cuerpo += `<section class="seccion"><h2>Subiendo</h2><div class="lista">${estado.bandeja.map(entradaBandeja).join('')}</div></section>`;
+    }
+    if (pendientes.length) {
+      cuerpo += `<section class="seccion"><h2>Por pasar a texto</h2>
+        <p class="ayuda">Ya están guardadas. Pablo las pasará a texto pronto.</p>
+        <div class="lista">${pendientes.map(entradaPendiente).join('')}</div></section>`;
+    }
+    const caps = [...CATEGORIAS, ''].map((c) => ({
+      id: c,
+      nombre: c || 'Otras recetas',
+      n: estado.recetas.filter((r) => r.estado === 'lista' && (CATEGORIAS.includes(r.categoria) ? r.categoria : '') === c).length,
+    })).filter((c) => c.n);
+    if (caps.length) {
+      cuerpo += `<section class="seccion"><h2>Capítulos</h2>
+        <div class="lista capitulos">${caps.map((c) => `
+          <a class="fila fila-capitulo" href="#/capitulo/${encodeURIComponent(c.id || 'otras')}">
+            <span class="fila-texto"><span class="fila-titulo">${esc(c.nombre)}</span>
+            <span class="fila-sub">${c.n} receta${c.n === 1 ? '' : 's'}</span></span>${FLECHA}
+          </a>`).join('')}</div>
+        </section>`;
+    }
+  }
 
-  let indice = '';
-  if (estado.bandeja.length && !buscando) {
-    indice += `<section class="capitulo"><h2>Subiendo</h2>${estado.bandeja.map(entradaBandeja).join('')}</section>`;
-  }
-  if (pendientes.length) {
-    indice += `<section class="capitulo capitulo-pendientes"><h2>Por pasar a texto</h2>${pendientes.map(entradaPendiente).join('')}</section>`;
-  }
-  indice += capitulos.map((c) => `<section class="capitulo"><h2>${esc(c.nombre)}</h2>${c.recetas.map(entradaIndice).join('')}</section>`).join('');
-  if (buscando && !visibles.length) {
-    indice += `<p class="vacio">No encontré ninguna receta así.
-      ${nf ? '<button class="enlace" data-accion="limpiar-filtros">Quitar filtros</button>' : ''}</p>`;
-  }
+  return `<div class="hoja">
+    ${cabecera}
+    ${buscador()}
+    ${estado.error ? `<p class="error">${esc(estado.error)} <button class="enlace" data-accion="recargar">Reintentar</button></p>` : ''}
+    ${cuerpo}
+  </div>`;
+}
 
-  return `
-    <div class="indice-disposicion">
-      <div class="indice-principal">
-        ${cabecera}
-        <div class="buscar">
-          <input id="buscar" type="search" placeholder="Buscar receta o ingrediente" value="${esc(estado.busqueda)}" autocomplete="off" enterkeyhint="search" aria-label="Buscar">
-        </div>
-        <button class="enlace abrir-filtros" data-accion="ver-filtros" aria-expanded="${estado.verFiltros}">
-          ${estado.verFiltros ? 'Ocultar filtros' : `Filtrar por capítulo, tiempo o ingrediente${nf ? ` (${nf})` : ''}`}
-        </button>
-        <div class="filtros ${estado.verFiltros ? 'abiertos' : ''}">${filtros()}</div>
-        ${estado.error ? `<p class="error">${esc(estado.error)} <button class="enlace" data-accion="recargar">Reintentar</button></p>` : ''}
-        ${buscando && visibles.length ? `<p class="encontradas">${visibles.length} receta${visibles.length === 1 ? '' : 's'}</p>` : ''}
-        <nav class="indice" aria-label="Recetas">${indice}</nav>
-      </div>
-    </div>`;
+function pantallaCapitulo(id) {
+  const otras = id === 'otras';
+  const nombre = otras ? 'Otras recetas' : id;
+  const recetas = estado.recetas
+    .filter((r) => r.estado === 'lista' && (otras ? !CATEGORIAS.includes(r.categoria) : r.categoria === id))
+    .sort(porTitulo);
+  return `<div class="hoja">
+    ${botonVolver()}
+    <h1>${esc(nombre)}</h1>
+    <p class="resumen">${recetas.length} receta${recetas.length === 1 ? '' : 's'}</p>
+    <div class="lista">${recetas.map(entradaIndice).join('') || '<p class="vacio">No hay recetas en este capítulo.</p>'}</div>
+  </div>`;
+}
+
+/** Botón grande para regresar a la pantalla anterior. */
+function botonVolver(texto = 'Volver') {
+  return `<button class="volver" data-accion="volver"><span aria-hidden="true">‹</span> ${texto}</button>`;
 }
 
 function pantallaNueva() {
@@ -682,7 +721,7 @@ function pantallaNueva() {
     </figure>`).join('');
   return `
     <div class="hoja">
-      <a class="volver" href="#/">← Índice</a>
+      ${botonVolver()}
       <h1>Receta nueva</h1>
       <p>Tómale una foto a cada página de la receta. Si sigue en otra página, toma otra foto.</p>
       ${n.fotos.length ? `<div class="fotos-nuevas">${miniaturas}</div>` : ''}
@@ -735,13 +774,13 @@ function pantallaReceta(id) {
   if (!r) {
     return estado.cargando
       ? '<p class="cargando">Cargando…</p>'
-      : '<div class="hoja"><a class="volver" href="#/">← Índice</a><p>No encontré esa receta.</p></div>';
+      : `<div class="hoja">${botonVolver()}<p>No encontré esa receta.</p></div>`;
   }
   const pendiente = r.estado !== 'lista';
   const hechos = [
-    r.porciones && `${esc(r.porciones)}${marcaAprox(r, 'porciones')}`,
-    r.tiempo_minutos ? `${textoMinutos(r.tiempo_minutos)}${marcaAprox(r, 'tiempo_minutos')}` : (r.tiempo && esc(r.tiempo)),
-    r.dificultad && `dificultad ${esc(r.dificultad)}${marcaAprox(r, 'dificultad')}`,
+    r.tiempo_minutos ? `Tiempo: <b>${textoMinutos(r.tiempo_minutos)}</b>${marcaAprox(r, 'tiempo_minutos')}` : (r.tiempo && `Tiempo: <b>${esc(r.tiempo)}</b>`),
+    r.porciones && `Rinde: <b>${esc(r.porciones)}</b>${marcaAprox(r, 'porciones')}`,
+    r.dificultad && `Dificultad: <b>${esc(r.dificultad)}</b>${marcaAprox(r, 'dificultad')}`,
   ].filter(Boolean);
   const paginas = (r.fotos || []).map((f, i) => `
     <button class="pagina" data-accion="ver-foto" data-foto-ruta="${esc(f)}" aria-label="Ver la página ${i + 1} en grande">
@@ -756,11 +795,11 @@ function pantallaReceta(id) {
   const hayAdivinados = CAMPOS_CLASIFICACION.some((c) => adivinado(r, c) && r[c]);
   return `
     <div class="hoja hoja-receta">
-      <a class="volver" href="#/">← Índice</a>
+      ${botonVolver()}
       <article class="receta">
         <p class="capitulo-receta">${esc(r.categoria || (pendiente ? 'Por pasar a texto' : ''))}</p>
         <h1>${esc(tituloDe(r))}</h1>
-        ${hechos.length ? `<p class="hechos">${hechos.join(' · ')}</p>` : ''}
+        ${hechos.length ? `<ul class="hechos">${hechos.map((h) => `<li class="hecho">${h}</li>`).join('')}</ul>` : ''}
         ${pendiente ? `<p class="nota-pendiente">Esta receta todavía no está pasada a texto. Mientras, aquí está la foto de tu libro.${r.nota_mama ? ` Tu nota: “${esc(r.nota_mama)}”` : ''}</p>${seccionPaginas}` : ''}
         ${r.ingredientes?.length || r.pasos?.length ? `
         <div class="receta-cuerpo">
@@ -772,9 +811,10 @@ function pantallaReceta(id) {
         </div>` : ''}
         ${pendiente ? '' : seccionPaginas}
         ${pie.length ? `<p class="pie-receta">${pie.join(' · ')}</p>` : ''}
-        <p class="acciones-receta"><a class="boton secundario" href="#/receta/${encodeURIComponent(r.id)}/editar">Editar receta</a></p>
-        ${hayAdivinados ? '<p class="ayuda nota-aprox"><span class="aprox">aprox.</span> quiere decir que no venía en el libro y lo calculó Claude. Puedes corregirlo en Editar.</p>' : ''}
+        <p class="acciones-receta"><a class="boton secundario" href="#/receta/${encodeURIComponent(r.id)}/editar">Corregir o editar esta receta</a></p>
+        ${hayAdivinados ? '<p class="ayuda nota-aprox"><span class="aprox">aprox.</span> quiere decir que no venía en el libro y lo calculó Claude. Puedes corregirlo con el botón de arriba.</p>' : ''}
       </article>
+      <div class="barra-abajo">${botonVolver()}</div>
     </div>`;
 }
 
@@ -798,14 +838,14 @@ function filaPaso(p = '') {
 
 function pantallaEditar(id) {
   const r = buscarReceta(id);
-  if (!r) return '<div class="hoja"><a class="volver" href="#/">← Índice</a><p>No encontré esa receta.</p></div>';
+  if (!r) return `<div class="hoja">${botonVolver()}<p>No encontré esa receta.</p></div>`;
   const ingredientes = (r.ingredientes?.length ? r.ingredientes : [{}]).map(filaIngrediente).join('');
   const pasos = (r.pasos?.length ? r.pasos : ['']).map(filaPaso).join('');
   const opcionesCat = ['', ...CATEGORIAS].map((c) => `<option value="${esc(c)}" ${r.categoria === c ? 'selected' : ''}>${c ? esc(c) : '—'}</option>`).join('');
   const opcionesDif = ['', ...DIFICULTADES].map((d) => `<option value="${d}" ${r.dificultad === d ? 'selected' : ''}>${d ? mayuscula(d) : '—'}</option>`).join('');
   return `
     <div class="hoja">
-      <a class="volver" href="#/receta/${encodeURIComponent(r.id)}">← Cancelar</a>
+      ${botonVolver('Cancelar')}
       <h1>Editar receta</h1>
       <form id="editar" data-id="${esc(r.id)}">
         <label class="campo">Nombre <input id="ed-titulo" type="text" value="${esc(r.titulo)}"></label>
@@ -839,8 +879,13 @@ function pantallaAjustes() {
   const c = getConfig() || { repo: REPO_POR_DEFECTO, token: '', carpeta: CARPETA_POR_DEFECTO };
   return `
     <div class="hoja">
-      <a class="volver" href="#/">← Índice</a>
+      ${botonVolver()}
       <h1>Ajustes</h1>
+      <h2>Tamaño de la letra</h2>
+      <div class="opciones-letra" role="group" aria-label="Tamaño de la letra">
+        ${[['normal', 'Normal'], ['grande', 'Grande'], ['muy-grande', 'Muy grande']].map(([v, t]) => `
+          <button class="boton ${getLetra() === v ? 'principal' : 'secundario'} letra-${v}" data-accion="letra" data-valor="${v}" aria-pressed="${getLetra() === v}">${t}</button>`).join('')}
+      </div>
       <h2>Instalar la app</h2>
       ${estaInstalada() ? '<p class="ayuda">Ya estás usando la app instalada.</p>' : `
         <p>Pon el Recetario en la pantalla de inicio para abrirlo como cualquier app.</p>
@@ -985,8 +1030,8 @@ async function guardarNueva() {
   }
   n.fotos.forEach((f) => URL.revokeObjectURL(f.url));
   estado.nueva = null;
-  location.hash = '#/';
-  aviso('¡Receta guardada! Quedó como Pendiente.');
+  irA('#/');
+  aviso('¡Receta guardada! Quedó en “Por pasar a texto”.');
   await subirBandeja();
 }
 
@@ -1034,7 +1079,7 @@ async function guardarEdicion(form) {
       for (const c of ['categoria', 'dificultad', 'tiempo_minutos']) if (!r[c]) delete r[c];
     }, `Editar receta: ${cambios.titulo || id}`);
     aviso('Cambios guardados.');
-    location.hash = `#/receta/${encodeURIComponent(id)}`;
+    irA(`#/receta/${encodeURIComponent(id)}`);
   } catch (e) {
     aviso(mensajeError(e));
     boton.disabled = false;
@@ -1053,6 +1098,7 @@ async function borrarReceta(id) {
       if (i >= 0) rs.splice(i, 1);
     }, `Borrar receta: ${tituloDe(r)}`);
     aviso('Receta borrada.');
+    historial.length = 1;
     location.hash = '#/';
   } catch (e) {
     aviso(mensajeError(e));
@@ -1118,6 +1164,9 @@ document.addEventListener('click', (e) => {
   if (!el || el.tagName === 'INPUT') return;
   const accion = el.dataset.accion;
   if (accion === 'limpiar-filtros') { limpiarFiltros(); renderManteniendoScroll(); }
+  else if (accion === 'volver') volver();
+  else if (accion === 'limpiar-busqueda') { estado.busqueda = ''; limpiarFiltros(); estado.verFiltros = false; render(); window.scrollTo(0, 0); }
+  else if (accion === 'letra') { setLetra(el.dataset.valor); render(); }
   else if (accion === 'ver-filtros') { estado.verFiltros = !estado.verFiltros; renderManteniendoScroll(); }
   else if (accion === 'marcar-ingrediente') {
     const marcado = el.getAttribute('aria-pressed') !== 'true';
@@ -1184,7 +1233,52 @@ document.addEventListener('submit', (e) => {
   else if (e.target.id === 'ajustes') guardarAjustes(e.target);
 });
 
+// Pantallas recorridas dentro de la app, para que "Volver" regrese a la anterior.
+const historial = [location.hash || '#/'];
+
+function anotarPantalla() {
+  const h = location.hash || '#/';
+  if (historial.length > 1 && historial[historial.length - 2] === h) historial.pop();
+  else if (historial[historial.length - 1] !== h) historial.push(h);
+}
+
+function volver() {
+  if (historial.length > 1) history.back();
+  else location.hash = '#/';
+}
+
+/** Ir a una pantalla volviendo atrás si esa es la anterior (así el botón Atrás no regresa a un formulario). */
+function irA(h) {
+  if (historial.length > 1 && historial[historial.length - 2] === h) history.back();
+  else location.hash = h;
+}
+
+// ---------------------------------------------------------------- tamaño de letra y pantalla encendida
+
+const LETRA_KEY = 'recetario.letra';
+const LETRAS = { normal: '100%', grande: '115%', 'muy-grande': '130%' };
+const getLetra = () => (LETRAS[localStorage.getItem(LETRA_KEY)] ? localStorage.getItem(LETRA_KEY) : 'normal');
+function setLetra(v) {
+  if (!LETRAS[v]) return;
+  localStorage.setItem(LETRA_KEY, v);
+  document.documentElement.style.fontSize = LETRAS[v];
+}
+
+let bloqueoPantalla = null;
+async function mantenerPantalla(encendida) {
+  try {
+    if (encendida && !bloqueoPantalla && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      bloqueoPantalla = await navigator.wakeLock.request('screen');
+      bloqueoPantalla.addEventListener('release', () => { bloqueoPantalla = null; });
+    } else if (!encendida && bloqueoPantalla) {
+      await bloqueoPantalla.release();
+      bloqueoPantalla = null;
+    }
+  } catch { /* el navegador no lo permite; no pasa nada */ }
+}
+
 window.addEventListener('hashchange', () => {
+  anotarPantalla();
   if (leerEnlaceConfig()) { cargarRecetas(); return; }
   render();
   window.scrollTo(0, 0);
@@ -1193,6 +1287,7 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('online', () => { subirBandeja(); cargarRecetas(); });
 
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.body.dataset.pantalla === 'receta') mantenerPantalla(true);
   if (document.visibilityState === 'visible' && getConfig()) {
     cargarRecetas();
     subirBandeja();
@@ -1202,6 +1297,7 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------- inicio
 
 (async function iniciar() {
+  setLetra(getLetra());
   leerEnlaceConfig();
   leerCache();
   await refrescarBandeja();
