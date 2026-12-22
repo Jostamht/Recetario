@@ -24,7 +24,7 @@ is in Spanish; recipes stay in their original language.
 
 1. **Turn on GitHub Pages**: repo *Settings → Pages → Build and deployment*,
    Source "Deploy from a branch", branch `main`, folder `/ (root)`. The app
-   will be at `https://jostamht.github.io/recetario/`.
+   will be at `https://jostamht.github.io/Recetario/`.
 2. **Create a token** for the app: GitHub *Settings → Developer settings →
    Personal access tokens → Fine-grained tokens → Generate new token*.
    - Repository access: *Only select repositories* → `recetario`.
